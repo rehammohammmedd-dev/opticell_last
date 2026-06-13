@@ -157,7 +157,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ),
                   ],
                 ),
-                HeaderActions(user: widget.user, onSignOut: widget.onSignOut),
+                HeaderActions(
+                  user: widget.user, 
+                  reports: widget.reports,
+                  onSignOut: widget.onSignOut,
+                ),
               ],
             ),
           ),

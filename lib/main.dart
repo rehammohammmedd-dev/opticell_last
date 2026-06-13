@@ -5,8 +5,30 @@ import 'screens/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'app_state.dart';
 
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    final FlutterLocalNotificationsPlugin notificationsPlugin = FlutterLocalNotificationsPlugin();
+    const AndroidInitializationSettings initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const DarwinInitializationSettings initializationSettingsDarwin = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
+    const InitializationSettings initializationSettings = InitializationSettings(
+      android: initializationSettingsAndroid,
+      iOS: initializationSettingsDarwin,
+    );
+    await notificationsPlugin.initialize(initializationSettings);
+
+    // Request permissions for Android 13+
+    await notificationsPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+  } catch (e) {
+    debugPrint('Notifications init error: $e');
+  }
 
   try {
     await Firebase.initializeApp(

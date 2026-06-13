@@ -10,11 +10,13 @@ final FlutterLocalNotificationsPlugin _notificationsPlugin =
 
 class SettingsScreen extends StatefulWidget {
   final UserModel user;
+  final List<BatchReport> reports;
   final Future<void> Function() onSignOut;
 
   const SettingsScreen({
     super.key,
     required this.user,
+    required this.reports,
     required this.onSignOut,
   });
 
@@ -288,7 +290,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-                HeaderActions(user: widget.user, onSignOut: widget.onSignOut),
+                HeaderActions(
+                  user: widget.user, 
+                  reports: widget.reports,
+                  onSignOut: widget.onSignOut,
+                ),
               ],
             ),
             const SizedBox(height: 24),
@@ -387,8 +393,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _endpointController,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      hintText: 'https://your-server.com/api/reports',
+                    decoration: InputDecoration(
+                      hintText: kDefaultApiReportsEndpoint,
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,

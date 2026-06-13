@@ -4,9 +4,15 @@ import 'common.dart';
 
 class HeaderActions extends StatelessWidget {
   final UserModel user;
+  final List<BatchReport> reports;
   final Future<void> Function() onSignOut;
 
-  const HeaderActions({super.key, required this.user, required this.onSignOut});
+  const HeaderActions({
+    super.key, 
+    required this.user, 
+    required this.reports,
+    required this.onSignOut,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +95,7 @@ class HeaderActions extends StatelessWidget {
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
             ),
-            builder: (_) => ProfileSheet(user: user, onSignOut: onSignOut),
+            builder: (_) => ProfileSheet(user: user, reports: reports, onSignOut: onSignOut),
           ),
           child: ValueListenableBuilder<String>(
             valueListenable: userDisplayNameNotifier,
@@ -145,262 +151,250 @@ class NotificationsSheet extends StatefulWidget {
   State<NotificationsSheet> createState() => _NotificationsSheetState();
 }
 
-class _NotificationsSheetState extends State<NotificationsSheet> {
-  final List<NotifItem> _notifs = [
-    NotifItem(
-      title: 'Critical Alert',
-      body: 'Batch 003 temperature exceeds safe limit.',
-      time: '2 min ago',
-      icon: Icons.error_outline,
-      color: const Color(0xFFC10007),
-      bg: const Color(0xFFFFE2E2),
-      read: false,
-    ),
-    NotifItem(
-      title: 'Warning',
-      body: 'Batch 002 pressure slightly above threshold.',
-      time: '14 min ago',
-      icon: Icons.warning_amber_outlined,
-      color: const Color(0xFFA65F00),
-      bg: const Color(0xFFFEF9C2),
-      read: false,
-    ),
-    NotifItem(
-      title: 'Batch Completed',
-      body: 'Batch 001 finished successfully.',
-      time: '1 hr ago',
-      icon: Icons.check_circle_outline,
-      color: const Color(0xFF008236),
-      bg: const Color(0xFFDCFCE7),
-      read: true,
-    ),
-    NotifItem(
-      title: 'Batch Completed',
-      body: 'Batch 004 finished with optimal conditions.',
-      time: '2 days ago',
-      icon: Icons.check_circle_outline,
-      color: const Color(0xFF008236),
-      bg: const Color(0xFFDCFCE7),
-      read: true,
-    ),
-  ];
+  String _formatTimeAgo(DateTime time) {
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
+    if (diff.inHours < 24) return '${diff.inHours} hr ago';
+    return '${diff.inDays} days ago';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final unread = _notifs.where((n) => !n.read).length;
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.6,
       maxChildSize: 0.9,
-      builder: (_, ctrl) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-            child: Column(
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      builder: (_, ctrl) => ValueListenableBuilder<List<NotifItem>>(
+        valueListenable: globalNotificationsNotifier,
+        builder: (context, notifs, _) {
+          final unread = notifs.where((n) => !n.read).length;
+          
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                child: Column(
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Notifications',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
-                        ),
-                        if (unread > 0) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFE2E2),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '$unread',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFFC10007),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          for (final n in _notifs) {
-                            n.read = true;
-                          }
-                        });
-                      },
-                      child: const Text(
-                        'Mark all read',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF155DFC),
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Divider(
-            height: 1,
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          Expanded(
-            child: ListView.separated(
-              controller: ctrl,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: _notifs.length,
-              separatorBuilder: (_, __) => Divider(
-                height: 1,
-                indent: 72,
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
-              itemBuilder: (_, i) {
-                final n = _notifs[i];
-                return InkWell(
-                  onTap: () => setState(() => n.read = true),
-                  child: Container(
-                    color: n.read
-                        ? Colors.transparent
-                        : Theme.of(
-                            context,
-                          ).colorScheme.primaryContainer.withValues(alpha: 0.2),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: n.bg,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(n.icon, color: n.color, size: 18),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    n.title,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: n.read
-                                          ? FontWeight.w400
-                                          : FontWeight.w600,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  Text(
-                                    n.time,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.outline,
-                                    ),
-                                  ),
-                                ],
+                        Row(
+                          children: [
+                            Text(
+                              'Notifications',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.onSurface,
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                n.body,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                            ),
+                            if (unread > 0) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFE2E2),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$unread',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFFC10007),
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
-                        if (!n.read)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8, top: 4),
-                            child: Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF155DFC),
-                                shape: BoxShape.circle,
-                              ),
+                        TextButton(
+                          onPressed: notifs.isEmpty ? null : () {
+                            final updated = notifs.map((n) {
+                              n.read = true;
+                              return n;
+                            }).toList();
+                            globalNotificationsNotifier.value = updated;
+                            hasUnreadNotifier.value = false;
+                          },
+                          child: Text(
+                            'Mark all read',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: notifs.isEmpty ? Colors.grey : const Color(0xFF155DFC),
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Divider(
+                height: 1,
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+              if (notifs.isEmpty)
+                Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.notifications_off_outlined, size: 48, color: Theme.of(context).colorScheme.outline),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No notifications yet',
+                          style: TextStyle(color: Theme.of(context).colorScheme.outline, fontSize: 16),
+                        ),
                       ],
                     ),
                   ),
-                );
-              },
-            ),
-          ),
-        ],
+                )
+              else
+                Expanded(
+                  child: ListView.separated(
+                    controller: ctrl,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: notifs.length,
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      indent: 72,
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    itemBuilder: (_, i) {
+                      final n = notifs[i];
+                      return InkWell(
+                        onTap: () {
+                          if (!n.read) {
+                            n.read = true;
+                            // Trigger rebuild
+                            globalNotificationsNotifier.value = List.from(notifs);
+                            if (notifs.where((item) => !item.read).isEmpty) {
+                              hasUnreadNotifier.value = false;
+                            }
+                          }
+                        },
+                        child: Container(
+                          color: n.read
+                              ? Colors.transparent
+                              : Theme.of(
+                                  context,
+                                ).colorScheme.primaryContainer.withValues(alpha: 0.2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: n.bg,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(n.icon, color: n.color, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          n.title,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: n.read
+                                                ? FontWeight.w400
+                                                : FontWeight.w600,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        Text(
+                                          _formatTimeAgo(n.time),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.outline,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      n.body,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!n.read)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 8, top: 4),
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF155DFC),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class NotifItem {
-  String title;
-  String body;
-  String time;
-  IconData icon;
-  Color color;
-  Color bg;
-  bool read;
-
-  NotifItem({
-    required this.title,
-    required this.body,
-    required this.time,
-    required this.icon,
-    required this.color,
-    required this.bg,
-    required this.read,
-  });
-}
 
 class ProfileSheet extends StatefulWidget {
   final UserModel user;
+  final List<BatchReport> reports;
   final Future<void> Function() onSignOut;
 
-  const ProfileSheet({super.key, required this.user, required this.onSignOut});
+  const ProfileSheet({
+    super.key, 
+    required this.user, 
+    required this.reports, 
+    required this.onSignOut,
+  });
 
   @override
   State<ProfileSheet> createState() => _ProfileSheetState();
@@ -409,26 +403,27 @@ class ProfileSheet extends StatefulWidget {
 class _ProfileSheetState extends State<ProfileSheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _emailCtrl;
-  late final TextEditingController _roleCtrl;
 
   @override
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.user.name);
     _emailCtrl = TextEditingController(text: widget.user.email);
-    _roleCtrl = TextEditingController(text: widget.user.role);
   }
 
   @override
   void dispose() {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
-    _roleCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final totalBatches = widget.reports.length;
+    final warningCount = widget.reports.where((r) => r.status == BatchStatus.warning).length;
+    final criticalCount = widget.reports.where((r) => r.status == BatchStatus.critical).length;
+
     return DraggableScrollableSheet(
       expand: false,
       initialChildSize: 0.65,
@@ -495,21 +490,15 @@ class _ProfileSheetState extends State<ProfileSheet> {
               enabled: false,
             ),
             const SizedBox(height: 12),
-            ProfileField(
-              label: 'Role',
-              ctrl: _roleCtrl,
-              icon: Icons.badge_outlined,
-              enabled: false,
-            ),
             const SizedBox(height: 24),
             Divider(color: Theme.of(context).colorScheme.outlineVariant),
             const SizedBox(height: 16),
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                ProfileStat(label: 'Reports', value: '5'),
-                ProfileStat(label: 'Alerts', value: '2'),
-                ProfileStat(label: 'Days Active', value: '12'),
+                ProfileStat(label: 'Total', value: '$totalBatches'),
+                ProfileStat(label: 'Warning', value: '$warningCount', color: const Color(0xFFD97706)),
+                ProfileStat(label: 'Critical', value: '$criticalCount', color: const Color(0xFFDC2626)),
               ],
             ),
             const SizedBox(height: 24),
@@ -608,8 +597,14 @@ class ProfileField extends StatelessWidget {
 class ProfileStat extends StatelessWidget {
   final String label;
   final String value;
+  final Color? color;
 
-  const ProfileStat({super.key, required this.label, required this.value});
+  const ProfileStat({
+    super.key, 
+    required this.label, 
+    required this.value,
+    this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -617,10 +612,10 @@ class ProfileStat extends StatelessWidget {
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: Color(0xFF155DFC),
+            color: color ?? const Color(0xFF155DFC),
             letterSpacing: -0.3,
           ),
         ),

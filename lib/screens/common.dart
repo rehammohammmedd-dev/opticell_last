@@ -16,7 +16,7 @@ class UserModel {
   const UserModel({
     required this.name,
     required this.email,
-    required this.role,
+    this.role = '',
   });
 
   String get initials {
@@ -47,18 +47,29 @@ class BatchReport {
     required this.description,
   });
 
+  /// Creates a copy with an overridden [status] for UI display purposes.
+  BatchReport copyWith({BatchStatus? status}) {
+    return BatchReport(
+      id: id,
+      title: title,
+      dateTime: dateTime,
+      status: status ?? this.status,
+      temperature: temperature,
+      pressure: pressure,
+      description: description,
+    );
+  }
+
   factory BatchReport.fromJson(Map<String, dynamic> json) {
-    // Handle Supabase schema
+    // Extract all sensor fields from API response
     final double temp = (json['temperature'] as num?)?.toDouble() ?? 0.0;
     final double pressure = (json['pressure'] as num?)?.toDouble() ?? 0.0;
+    final double humidity = (json['humidity'] as num?)?.toDouble() ?? 0.0;
+    final double gasQuality = (json['gasQuality'] as num?)?.toDouble() ?? 0.0;
 
-    // Determine status based on thresholds
-    BatchStatus status = BatchStatus.normal;
-    if (temp > 80 || pressure > 80) {
-      status = BatchStatus.critical;
-    } else if (temp > 70 || pressure > 70) {
-      status = BatchStatus.warning;
-    }
+    // Recalculate display status based on balanced sensor thresholds
+    // This UI-side calculation matches the actual sensor data ranges
+    BatchStatus status = _calculateDisplayStatus(temp, pressure, humidity, gasQuality);
 
     final dynamic dateValue = json['timestamp'] ?? json['dateTime'];
     final String dateTime = dateValue?.toString() ?? '';
@@ -72,6 +83,60 @@ class BatchReport {
       pressure: pressure,
       description: json['description'] ?? 'Sensor reading',
     );
+  }
+
+  /// Recalculate display status from sensor values using balanced thresholds.
+  ///
+  /// The raw sensor data from the backend uses the following value ranges:
+  ///   - Temperature: ~20–100+ (raw sensor scale, not room temperature)
+  ///   - Pressure:    ~40–120+
+  ///   - Humidity:     0–100% (0 may mean "not reported")
+  ///   - Gas Quality:  0–500+ (0 may mean "not reported")
+  ///
+  /// A value of exactly 0 for humidity or gasQuality is treated as
+  /// "not reported" and is excluded from classification to avoid
+  /// false positives.
+  ///
+  /// Classification rules:
+  /// ┌────────────┬──────────────────────┬──────────────────────┬──────────────────────┐
+  /// │  Sensor    │  Normal              │  Warning             │  Critical            │
+  /// ├────────────┼──────────────────────┼──────────────────────┼──────────────────────┤
+  /// │ Temperature│  20 – 50             │  50 – 70 or 10 – 20 │  < 10 or > 70        │
+  /// │ Pressure   │  50 – 90             │  90 – 110 or 30 – 50│  < 30 or > 110       │
+  /// │ Humidity   │  30 – 70 (if > 0)    │  15 – 85 (if > 0)   │  < 15 or > 85        │
+  /// │ Gas Quality│  < 150 (if > 0)      │  150 – 300 (if > 0) │  ≥ 300               │
+  /// └────────────┴──────────────────────┴──────────────────────┴──────────────────────┘
+  static BatchStatus _calculateDisplayStatus(
+    double temperature,
+    double pressure,
+    double humidity,
+    double gasQuality,
+  ) {
+    // --- Critical checks (dangerous levels) ---
+    final bool tempCritical = temperature < 10 || temperature > 70;
+    final bool pressureCritical = pressure < 30 || pressure > 110;
+    // Only flag humidity/gas if they are actually reported (> 0)
+    final bool humidityCritical =
+        humidity > 0 && (humidity < 15 || humidity > 85);
+    final bool gasCritical = gasQuality > 0 && gasQuality >= 300;
+
+    if (tempCritical || pressureCritical || humidityCritical || gasCritical) {
+      return BatchStatus.critical;
+    }
+
+    // --- Warning checks (outside normal but not dangerous) ---
+    final bool tempWarning = temperature < 20 || temperature > 50;
+    final bool pressureWarning = pressure < 50 || pressure > 90;
+    final bool humidityWarning =
+        humidity > 0 && (humidity < 30 || humidity > 70);
+    final bool gasWarning = gasQuality > 0 && gasQuality >= 150;
+
+    if (tempWarning || pressureWarning || humidityWarning || gasWarning) {
+      return BatchStatus.warning;
+    }
+
+    // All values within normal range
+    return BatchStatus.normal;
   }
 
   String toCsvRow() =>
@@ -232,10 +297,26 @@ class ApiService {
             final payload = dataLines.join('\n');
             try {
               final decoded = jsonDecode(payload);
+
+              // Case 1: Backend sent a single report object (change stream event)
+              if (decoded is Map<String, dynamic> &&
+                  decoded.containsKey('id')) {
+                debugPrint('[SSE] Received single report: ${decoded['id']}');
+                yield [BatchReport.fromJson(decoded)];
+                continue;
+              }
+              if (decoded is Map &&
+                  decoded.containsKey('id')) {
+                debugPrint('[SSE] Received single report (raw Map): ${decoded['id']}');
+                yield [BatchReport.fromJson(Map<String, dynamic>.from(decoded))];
+                continue;
+              }
+
+              // Case 2: Backend sent an array of reports (initial snapshot batch)
               final records = decoded is List
                   ? decoded
                   : decoded['data'] ?? decoded['reports'] ?? [];
-              if (records is List) {
+              if (records is List && records.isNotEmpty) {
                 final list = records.map((item) {
                   if (item is Map<String, dynamic>) {
                     return BatchReport.fromJson(item);
@@ -247,10 +328,11 @@ class ApiService {
                   }
                   throw StateError('Invalid report item format');
                 }).toList();
+                debugPrint('[SSE] Received batch of ${list.length} reports');
                 yield list;
               }
-            } catch (_) {
-              // ignore malformed events
+            } catch (e) {
+              debugPrint('[SSE] Parse error: $e for payload: $payload');
             }
           }
         }
@@ -264,5 +346,22 @@ class ApiService {
       // If connection fails, yield nothing and allow callers to handle retries
       yield* const Stream<List<BatchReport>>.empty();
     }
+  }
+
+  static Future<String> sendHelpChat(String message) async {
+    final uri = Uri.parse(kHelpChatEndpoint);
+    final response = await http.post(
+      uri,
+      headers: {'Content-Type': 'application/json', 'Accept': 'text/plain'},
+      body: jsonEncode({'message': message}),
+    );
+
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Chat endpoint request failed with status ${response.statusCode}: ${response.body}',
+      );
+    }
+
+    return response.body;
   }
 }

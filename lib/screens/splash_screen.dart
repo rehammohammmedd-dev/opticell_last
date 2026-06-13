@@ -33,7 +33,6 @@ class _SplashScreenState extends State<SplashScreen> {
     if (currentUser != null) {
       final user = currentUser;
       String name = user.displayName?.trim() ?? '';
-      String role = 'Lab Operator';
 
       // Do not read from Firestore. Use FirebaseAuth profile or defaults.
 
@@ -47,7 +46,7 @@ class _SplashScreenState extends State<SplashScreen> {
         context,
         MaterialPageRoute(
           builder: (_) => RootScreen(
-            user: UserModel(name: name, email: user.email ?? '', role: role),
+            user: UserModel(name: name, email: user.email ?? ''),
           ),
         ),
       );

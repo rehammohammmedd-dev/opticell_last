@@ -122,7 +122,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ],
                 ),
-                HeaderActions(user: widget.user, onSignOut: widget.onSignOut),
+                HeaderActions(
+                  user: widget.user, 
+                  reports: widget.reports,
+                  onSignOut: widget.onSignOut,
+                ),
               ],
             ),
             const SizedBox(height: 16),

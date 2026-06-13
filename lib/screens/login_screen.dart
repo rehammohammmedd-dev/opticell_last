@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'common.dart';
 import 'root_screen.dart';
 
@@ -14,52 +13,30 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  final FocusNode _emailFocus = FocusNode();
+  final FocusNode _passwordFocus = FocusNode();
 
   final _formKey = GlobalKey<FormState>();
 
-  bool rememberMe = false;
   bool isLoading = false;
   bool obscurePassword = true;
 
   @override
   void initState() {
     super.initState();
-    loadRememberedUser();
   }
 
   @override
   void dispose() {
     emailController.dispose();
     passwordController.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
-  Future<void> loadRememberedUser() async {
-    final prefs = await SharedPreferences.getInstance();
 
-    if (!mounted) return;
-
-    setState(() {
-      rememberMe = prefs.getBool("rememberMe") ?? false;
-
-      emailController.text = prefs.getString("email") ?? "";
-    });
-  }
-
-  Future<void> saveRememberMe() async {
-    final prefs = await SharedPreferences.getInstance();
-
-    if (rememberMe) {
-      await prefs.setBool("rememberMe", true);
-
-      await prefs.setString("email", emailController.text.trim());
-    } else {
-      await prefs.remove("rememberMe");
-      await prefs.remove("email");
-    }
-  }
-
-  void goToHome(String name, String role) {
+  void goToHome(String name) {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -67,7 +44,6 @@ class _LoginScreenState extends State<LoginScreen> {
           user: UserModel(
             name: name,
             email: emailController.text.trim(),
-            role: role,
           ),
         ),
       ),
@@ -88,7 +64,6 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       String name = credential.user?.displayName?.trim() ?? '';
-      String role = 'Lab Operator';
 
       // Do not read user profile from Firestore. Use FirebaseAuth profile or defaults.
 
@@ -100,11 +75,9 @@ class _LoginScreenState extends State<LoginScreen> {
         await credential.user!.updateDisplayName(name);
       }
 
-      await saveRememberMe();
-
       if (!mounted) return;
 
-      goToHome(name, role);
+      goToHome(name);
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
 
@@ -189,6 +162,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     TextFormField(
                       controller: emailController,
+                      focusNode: _emailFocus,
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
                         labelText: "Email",
@@ -214,6 +190,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     TextFormField(
                       controller: passwordController,
+                      focusNode: _passwordFocus,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => login(),
                       obscureText: obscurePassword,
                       decoration: InputDecoration(
                         labelText: "Password",
@@ -242,19 +221,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       },
                     ),
 
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: rememberMe,
-                          onChanged: (value) {
-                            setState(() {
-                              rememberMe = value ?? false;
-                            });
-                          },
-                        ),
-                        const Text("Remember me"),
-                      ],
-                    ),
 
                     const SizedBox(height: 10),
 
